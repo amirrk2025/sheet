@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="fa">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>صفحه شیت – نام / کدملی / تلفن / تصویر</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#06b6d4; --glass: rgba(255,255,255,0.03);
+      --radius:12px; --gap:10px; --pad:12px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',IranSans,'Noto Nastaliq Urdu',sans-serif;background:linear-gradient(180deg,#071025 0%, #071428 100%);color:#e6eef6}
+    .wrap{max-width:1100px;margin:24px auto;padding:16px}
+
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    header h1{font-size:18px;margin:0}
+    header p{margin:0;color:var(--muted);font-size:13px}
+
+    .sheet-card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--radius);padding:10px;box-shadow:0 6px 24px rgba(2,6,23,0.6)}
+
+    .table{width:100%;overflow:auto;border-radius:8px}
+    table{border-collapse:collapse;width:100%;min-width:800px}
+    thead th{position:sticky;top:0;background:linear-gradient(180deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01));backdrop-filter: blur(4px);z-index:2;padding:10px 12px;text-align:left;font-size:13px;color:var(--muted);border-bottom:1px solid rgba(255,255,255,0.03)}
+    tbody tr{transition:background .12s ease}
+    tbody tr:hover{background:rgba(255,255,255,0.012)}
+
+    td,th{padding:10px 12px;vertical-align:middle}
+    input[type=text], input[type=tel] {width:100%;background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px;color:inherit;font-size:14px}
+    input[type=text]:focus, input[type=tel]:focus{outline:2px solid rgba(6,182,212,0.12);border-color:rgba(6,182,212,0.25)}
+
+    .img-cell{display:flex;gap:8px;align-items:center}
+    .thumb{width:56px;height:40px;border-radius:6px;background:var(--glass);display:inline-block;overflow:hidden;flex-shrink:0;border:1px solid rgba(255,255,255,0.04)}
+    .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 10px;border-radius:10px;color:var(--muted);cursor:pointer}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#7c3aed);border:none;color:#041025}
+    .small{font-size:13px;padding:6px 8px}
+
+    .controls{display:flex;gap:10px;align-items:center}
+    .add-row{position:fixed;right:18px;bottom:18px;background:linear-gradient(180deg,var(--accent),#7c3aed);color:#00111a;border:none;padding:14px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(6,182,212,0.18);font-weight:600;display:flex;align-items:center;gap:10px;cursor:pointer}
+    .add-row:active{transform:translateY(1px)}
+
+    .meta{display:flex;gap:12px;align-items:center}
+    .muted{color:var(--muted);font-size:13px}
+
+    /* responsive tweaks */
+    @media (max-width:600px){
+      header{flex-direction:column;align-items:flex-start}
+      .thumb{width:48px;height:36px}
+      input[type=text], input[type=tel]{padding:8px}
+      table{min-width:640px}
+      .add-row{right:12px;bottom:12px;padding:12px}
+    }
+
+    /* accessibility focus */
+    button:focus, input:focus{outline:3px solid rgba(6,182,212,0.12)}
+
+    .trash{background:transparent;border:none;color:#ffb4b4;font-size:16px;cursor:pointer}
+
+    .empty{padding:28px;text-align:center;color:var(--muted)}
+  </style>
+</head>
+<body dir="rtl">
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>شیت مخاطبین</h1>
+        <p class="muted">ستون‌ها: اسم – کدملی – تلفن – تصویر. اطلاعات هنگام بارگزاری صفحه حفظ می‌شوند (localStorage).</p>
+      </div>
+      <div class="meta">
+        <div class="muted">ردیف‌ها: <span id="rowCount">0</span></div>
+        <button class="btn small" id="exportCsv">خروجی CSV</button>
+        <button class="btn small" id="clearAll">پاک کردن همه</button>
+      </div>
+    </header>
+
+    <section class="sheet-card">
+      <div class="table">
+        <table aria-label="sheet" dir="rtl">
+          <thead>
+            <tr>
+              <th style="width:32px">#</th>
+              <th>اسم</th>
+              <th>کدملی</th>
+              <th>تلفن</th>
+              <th>تصویر</th>
+              <th style="width:90px">عملیات</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+          </tbody>
+        </table>
+      </div>
+      <div id="emptyMsg" class="empty" style="display:none">جدولی وجود ندارد — دکمه "اضافه کردن سطر" را بزنید.</div>
+    </section>
+
+    <button class="add-row" id="addRowBtn">➕ اضافه کردن سطر</button>
+  </div>
+
+  <input type="file" id="filePicker" accept="image/*" style="display:none" />
+
+  <script>
+    // Storage key
+    const STORAGE_KEY = 'contacts_sheet_v1'
+
+    // DOM
+    const tbody = document.getElementById('tbody')
+    const addRowBtn = document.getElementById('addRowBtn')
+    const rowCountEl = document.getElementById('rowCount')
+    const filePicker = document.getElementById('filePicker')
+    const emptyMsg = document.getElementById('emptyMsg')
+    const exportCsvBtn = document.getElementById('exportCsv')
+    const clearAllBtn = document.getElementById('clearAll')
+
+    // runtime
+    let data = [] // array of rows {name, nationalId, phone, imageDataUrl}
+    let saveTimer = null
+
+    // --- persistence ---
+    function loadData(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY)
+        if (!raw) return
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) data = parsed
+      }catch(e){
+        console.warn('loadData failed', e)
+      }
+    }
+
+    function saveDataDebounced(){
+      if (saveTimer) clearTimeout(saveTimer)
+      saveTimer = setTimeout(saveData, 250)
+    }
+    function saveData(){
+      try{
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+        updateRowCount()
+      }catch(e){
+        console.error('save failed', e)
+      }
+    }
+
+    // --- render ---
+    function render(){
+      tbody.innerHTML = ''
+      if (!data.length){
+        emptyMsg.style.display = 'block'
+      } else {
+        emptyMsg.style.display = 'none'
+      }
+
+      data.forEach((row, idx) => {
+        const tr = document.createElement('tr')
+
+        // index
+        const tdIdx = document.createElement('td')
+        tdIdx.textContent = idx + 1
+        tr.appendChild(tdIdx)
+
+        // name
+        const tdName = document.createElement('td')
+        const inpName = document.createElement('input')
+        inpName.type = 'text'
+        inpName.value = row.name || ''
+        inpName.placeholder = 'نام و نام خانوادگی'
+        inpName.addEventListener('input', (e)=>{ data[idx].name = e.target.value; saveDataDebounced(); })
+        tdName.appendChild(inpName)
+        tr.appendChild(tdName)
+
+        // national id
+        const tdNat = document.createElement('td')
+        const inpNat = document.createElement('input')
+        inpNat.type = 'text'
+        inpNat.value = row.nationalId || ''
+        inpNat.placeholder = 'کدملی'
+        inpNat.inputMode = 'numeric'
+        inpNat.maxLength = 10
+        inpNat.addEventListener('input', (e)=>{ data[idx].nationalId = e.target.value.replace(/[^0-9]/g,''); e.target.value = data[idx].nationalId; saveDataDebounced(); })
+        tdNat.appendChild(inpNat)
+        tr.appendChild(tdNat)
+
+        // phone
+        const tdPhone = document.createElement('td')
+        const inpPhone = document.createElement('input')
+        inpPhone.type = 'tel'
+        inpPhone.value = row.phone || ''
+        inpPhone.placeholder = '09xxxxxxxx'
+        inpPhone.inputMode = 'tel'
+        inpPhone.addEventListener('input', (e)=>{ data[idx].phone = e.target.value; saveDataDebounced(); })
+        tdPhone.appendChild(inpPhone)
+        tr.appendChild(tdPhone)
+
+        // image
+        const tdImg = document.createElement('td')
+        tdImg.className = 'img-cell'
+        const thumb = document.createElement('span')
+        thumb.className = 'thumb'
+        if (row.imageDataUrl){
+          const im = document.createElement('img')
+          im.src = row.imageDataUrl
+          im.alt = 'تصویر'
+          thumb.appendChild(im)
+        }
+        const uploadBtn = document.createElement('button')
+        uploadBtn.className = 'btn small'
+        uploadBtn.textContent = row.imageDataUrl ? 'تغییـر' : 'آپلود'
+        uploadBtn.addEventListener('click', ()=>{ 
+          // set dataset to know which row
+          filePicker.dataset.row = idx
+          filePicker.click()
+        })
+
+        const removeImgBtn = document.createElement('button')
+        removeImgBtn.className = 'btn small'
+        removeImgBtn.textContent = 'حذف'
+        removeImgBtn.addEventListener('click', ()=>{ data[idx].imageDataUrl = ''; saveData(); render() })
+
+        tdImg.appendChild(thumb)
+        tdImg.appendChild(uploadBtn)
+        tdImg.appendChild(removeImgBtn)
+        tr.appendChild(tdImg)
+
+        // actions
+        const tdAct = document.createElement('td')
+        const del = document.createElement('button')
+        del.className = 'trash'
+        del.innerHTML = '🗑'
+        del.title = 'حذف ردیف'
+        del.addEventListener('click', ()=>{ data.splice(idx,1); saveData(); render(); })
+        tdAct.appendChild(del)
+        tr.appendChild(tdAct)
+
+        tbody.appendChild(tr)
+      })
+
+      updateRowCount()
+    }
+
+    function updateRowCount(){ rowCountEl.textContent = data.length }
+
+    // --- helpers ---
+    function addRow(atIndex = null){
+      const newRow = {name:'', nationalId:'', phone:'', imageDataUrl:''}
+      if (atIndex === null) data.push(newRow)
+      else data.splice(atIndex,0,newRow)
+      saveData()
+      render()
+      // focus last name input
+      setTimeout(()=>{
+        const inputs = tbody.querySelectorAll('input[type=text]')
+        if (inputs.length) inputs[inputs.length-1].focus()
+      },40)
+    }
+
+    // image resize and convert to dataURL (keeps sizes reasonable for localStorage)
+    function readAndResizeImage(file, maxW = 800){
+      return new Promise((resolve,reject)=>{
+        const img = new Image()
+        const reader = new FileReader()
+        reader.onload = e => { img.src = e.target.result }
+        img.onload = ()=>{
+          const ratio = img.width / img.height
+          const w = Math.min(maxW, img.width)
+          const h = Math.round(w / ratio)
+          const c = document.createElement('canvas')
+          c.width = w; c.height = h
+          const ctx = c.getContext('2d')
+          ctx.drawImage(img,0,0,w,h)
+          const dataUrl = c.toDataURL('image/jpeg', 0.78)
+          resolve(dataUrl)
+        }
+        img.onerror = reject
+        reader.onerror = reject
+        reader.readAsDataURL(file)
+      })
+    }
+
+    // file input handler
+    filePicker.addEventListener('change', async (e)=>{
+      const f = e.target.files && e.target.files[0]
+      if (!f) return
+      const idx = Number(filePicker.dataset.row)
+      try{
+        const resized = await readAndResizeImage(f, 600)
+        data[idx].imageDataUrl = resized
+        saveData()
+        render()
+      }catch(err){ console.error(err) }
+      filePicker.value = ''
+      delete filePicker.dataset.row
+    })
+
+    // CSV export
+    function escapeCsvCell(val){
+      if (val == null) return ''
+      const s = String(val).replace(/\"/g,'""')
+      if (/[",\n\r]/.test(s)) return '"'+s+'"'
+      return s
+    }
+    exportCsvBtn.addEventListener('click', ()=>{
+      if (!data.length){ alert('هیچ داده‌ای برای خروجی وجود ندارد.'); return }
+      const rows = [['name','nationalId','phone','imageDataUrl'], ...data.map(r=>[r.name,r.nationalId,r.phone,r.imageDataUrl || ''])]
+      const csv = rows.map(r=>r.map(escapeCsvCell).join(',')).join('\n')
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'contacts.csv'
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+    })
+
+    // clear all
+    clearAllBtn.addEventListener('click', ()=>{
+      if (!confirm('آیا از پاک کردن همه داده‌ها مطمئن هستید؟')) return
+      data = []
+      saveData()
+      render()
+    })
+
+    // add row button
+    addRowBtn.addEventListener('click', ()=> addRow())
+
+    // keyboard: Ctrl+Enter to add new row
+    window.addEventListener('keydown', (e)=>{
+      if ((e.ctrlKey||e.metaKey) && e.key === 'Enter'){
+        addRow()
+      }
+    })
+
+    // initial load
+    loadData()
+    if (!data.length) {
+      // start with one empty row for convenience
+      addRow()
+    } else {
+      render()
+    }
+  </script>
+</body>
+</html>
